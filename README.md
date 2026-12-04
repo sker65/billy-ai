@@ -116,6 +116,23 @@ Here’s how you might drive a servo or motor to move in sync with the audio:
 
 ---
 
+## 🐟 Full config: ESP32-S3 + L9110S (Home Assistant voice assistant)
+
+[`billy_ai_esp32_s3_l9110s.yaml`](./billy_ai_esp32_s3_l9110s.yaml) is a complete,
+tunable configuration (tested to compile with ESPHome 2026.10):
+
+- Appears in Home Assistant as a regular Assist satellite; pick any pipeline
+  (e.g. local Wyoming faster-whisper / piper / openWakeWord with `hey_billy.tflite`).
+- L9110S motor driver: mouth on channel A (GPIO4/5), body on channel B (GPIO16/17,
+  forward = head, reverse = tail).
+- All motor timings, powers, thresholds, volume and level gain are `number`/`select`
+  entities (persisted), also available in the local web UI (`http://billy.local/`).
+- Head holding power and a max hold time protect the motor and the L9110S
+  (no thermal shutdown) when the head stalls against its end stop.
+- Copy `secrets.yaml.example` to `secrets.yaml` and fill it in.
+
+---
+
 ## ⚙️ Configuration Options
 
 | Option             | Type   | Default | Description                                         |
@@ -124,6 +141,6 @@ Here’s how you might drive a servo or motor to move in sync with the audio:
 | `gain`             | float  | `1.0`   | Amplifies or attenuates the detected level.         |
 | `attack_ms`        | int    | `8`     | Attack smoothing time (ms).                         |
 | `release_ms`       | int    | `120`   | Release smoothing time (ms).                        |
-| `publish_interval` | time   | `80ms`  | How often to publish the level sensor.              |
-| `sample_rate`      | int    | `22050` | Must match the I²S audio pipeline sample rate.      |
+| `publish_interval` | time   | `40ms`  | How often to publish the level sensor.              |
+| `sample_rate`      | int    | –       | Fallback only; the stream format announced by the producer (e.g. voice_assistant) is used when known. |
 | `level`            | sensor | –       | Sensor where the audio level (0–100%) is published. |

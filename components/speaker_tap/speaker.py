@@ -1,7 +1,12 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import speaker, sensor
-from esphome.const import CONF_ID, UNIT_PERCENT, STATE_CLASS_MEASUREMENT  # <- no ICON_WAVEFORM
+from esphome.const import (
+    CONF_ID,
+    CONF_SAMPLE_RATE,
+    STATE_CLASS_MEASUREMENT,
+    UNIT_PERCENT,
+)
 
 speaker_tap_ns = cg.esphome_ns.namespace("speaker_tap")
 TapSpeaker = speaker_tap_ns.class_("TapSpeaker", speaker.Speaker, cg.Component)
@@ -43,6 +48,9 @@ async def to_code(config):
     cg.add(var.set_release_ms(config[CONF_RELEASE_MS]))
     cg.add(var.set_publish_interval(config[CONF_PUBLISH_INTERVAL]))
     cg.add(var.set_gain(config[CONF_GAIN]))
+    # Only a fallback: the stream format announced by the producer is used if known.
+    if CONF_SAMPLE_RATE in config:
+        cg.add(var.set_sample_rate(config[CONF_SAMPLE_RATE]))
 
     if CONF_LEVEL in config:
         sens = await sensor.new_sensor(config[CONF_LEVEL])
