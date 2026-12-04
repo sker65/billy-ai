@@ -126,6 +126,10 @@ with ESPHome 2026.10:
   (e.g. local Wyoming faster-whisper / piper / openWakeWord with `hey_billy.tflite`).
 - All motor timings, powers, thresholds, volume and level gain are `number`/`select`
   entities (persisted), also available in the local web UI (`http://billy.local/`).
+- Action button (the original Billy button on GPIO1): short press = talk without
+  wake word / cancel, double press = wake word off/on (LED dim red while off),
+  long press = event only. All presses also show up as the event entity "Taste"
+  in HA for your own automations.
 - Test buttons for sound (three beeps, the mouth should move along), mouth, head and tail.
 - Head holding power and a max hold time protect the motor and the L9110S
   (no thermal shutdown) when the head stalls against its end stop.
@@ -133,22 +137,25 @@ with ESPHome 2026.10:
 
 ### Wiring
 
-The diagrams in `schematics/` are for the original DevKitC-1 + L298N build and do
-not match this config.
+![Wiring ESP32-S3 Super Mini](./schematics/esp32-s3-supermini-wiring.svg)
+
+[`schematics/esp32-s3-supermini-wiring.svg`](./schematics/esp32-s3-supermini-wiring.svg)
+shows a crossing-free placement of ESP32, amp and mic. The other diagrams in
+`schematics/` are for the original DevKitC-1 + L298N build and do not match this config.
 
 | Module | Module pin | ESP32-S3 Super Mini |
 |---|---|---|
 | INMP441 (mic) | VDD | 3V3 |
 | | GND | GND |
 | | L/R | GND (left channel) |
-| | WS | GPIO9 |
-| | SCK | GPIO10 |
+| | WS | GPIO10 |
+| | SCK | GPIO9 |
 | | SD | GPIO8 |
 | MAX98357A (amp) | VIN | 5V |
 | | GND | GND |
-| | LRC | GPIO12 |
-| | BCLK | GPIO13 |
-| | DIN | GPIO11 |
+| | LRC | GPIO11 |
+| | BCLK | GPIO12 |
+| | DIN | GPIO13 |
 | | SD, GAIN | not connected (mono mix, 9 dB) |
 | | OUT+ / OUT- | Billy speaker |
 | L9110S (motors) | VCC / GND | 5V motor supply, GND common with ESP32 |
@@ -158,6 +165,8 @@ not match this config.
 | | B-IB | GPIO7 (body) |
 | | A-OA / A-OB | mouth motor |
 | | B-OA / B-OB | body motor: forward = head, reverse = tail |
+| Button (original Billy) | one side | GPIO1 (internal pull-up) |
+| | other side | GND |
 | Status LED | onboard RGB | GPIO48 |
 
 If the mouth opens instead of closing (or head and tail are swapped), swap the two
