@@ -116,20 +116,54 @@ Here’s how you might drive a servo or motor to move in sync with the audio:
 
 ---
 
-## 🐟 Full config: ESP32-S3 + L9110S (Home Assistant voice assistant)
+## 🐟 Full config: ESP32-S3 Super Mini + L9110S (Home Assistant voice assistant)
 
 [`billy_ai_esp32_s3_l9110s.yaml`](./billy_ai_esp32_s3_l9110s.yaml) is a complete,
-tunable configuration (tested to compile with ESPHome 2026.10):
+tunable configuration for an ESP32-S3 Super Mini (4 MB flash), tested on hardware
+with ESPHome 2026.10:
 
 - Appears in Home Assistant as a regular Assist satellite; pick any pipeline
   (e.g. local Wyoming faster-whisper / piper / openWakeWord with `hey_billy.tflite`).
-- L9110S motor driver: mouth on channel A (GPIO4/5), body on channel B (GPIO16/17,
-  forward = head, reverse = tail).
 - All motor timings, powers, thresholds, volume and level gain are `number`/`select`
   entities (persisted), also available in the local web UI (`http://billy.local/`).
+- Test buttons for sound (three beeps, the mouth should move along), mouth, head and tail.
 - Head holding power and a max hold time protect the motor and the L9110S
   (no thermal shutdown) when the head stalls against its end stop.
 - Copy `secrets.yaml.example` to `secrets.yaml` and fill it in.
+
+### Wiring
+
+The diagrams in `schematics/` are for the original DevKitC-1 + L298N build and do
+not match this config.
+
+| Module | Module pin | ESP32-S3 Super Mini |
+|---|---|---|
+| INMP441 (mic) | VDD | 3V3 |
+| | GND | GND |
+| | L/R | GND (left channel) |
+| | WS | GPIO9 |
+| | SCK | GPIO10 |
+| | SD | GPIO8 |
+| MAX98357A (amp) | VIN | 5V |
+| | GND | GND |
+| | LRC | GPIO12 |
+| | BCLK | GPIO13 |
+| | DIN | GPIO11 |
+| | SD, GAIN | not connected (mono mix, 9 dB) |
+| | OUT+ / OUT- | Billy speaker |
+| L9110S (motors) | VCC / GND | 5V motor supply, GND common with ESP32 |
+| | A-IA | GPIO4 (mouth) |
+| | A-IB | GPIO5 (mouth) |
+| | B-IA | GPIO6 (body) |
+| | B-IB | GPIO7 (body) |
+| | A-OA / A-OB | mouth motor |
+| | B-OA / B-OB | body motor: forward = head, reverse = tail |
+| Status LED | onboard RGB | GPIO48 |
+
+If the mouth opens instead of closing (or head and tail are swapped), swap the two
+motor wires on the L9110S output. A separate supply for the motors plus a
+100 µF electrolytic and a 100 nF ceramic capacitor at the L9110S VCC reduces noise
+in the speaker.
 
 ---
 

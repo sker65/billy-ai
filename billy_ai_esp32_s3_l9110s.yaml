@@ -540,6 +540,15 @@ button:
     entity_category: config
 
   - platform: template
+    name: "Test: Ton"
+    icon: mdi:volume-high
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: grp_test
+    on_press:
+      - script.execute: sound_test
+
+  - platform: template
     name: "Test: Maul auf und zu"
     icon: mdi:fish
     entity_category: diagnostic
@@ -761,3 +770,34 @@ script:
           id(mouth_motor).turn_off().perform();
           id(body_motor).turn_off().perform();
           id(mouth_is_open) = false;
+
+  # Three beeps (440/660/880 Hz) through the normal audio path (tap -> amp),
+  # so the mouth should move along. Volume follows the "Lautstärke" number.
+  - id: sound_test
+    mode: single
+    then:
+      - lambda: |-
+          id(spk_tap).set_audio_stream_info(audio::AudioStreamInfo(16, 1, 16000));
+          id(spk_tap).start();
+      - repeat:
+          count: 3
+          then:
+            - lambda: |-
+                const uint32_t rate = 16000;
+                const uint32_t n = rate * 300 / 1000;   // 300 ms tone
+                const uint32_t fade = rate * 10 / 1000; // 10 ms fade in/out, no clicks
+                const float freq = 440.0f * (1.0f + 0.5f * iteration);
+                std::vector<int16_t> buf(n);
+                for (uint32_t i = 0; i < n; i++) {
+                  float env = 1.0f;
+                  if (i < fade) env = float(i) / fade;
+                  else if (i > n - fade) env = float(n - i) / fade;
+                  buf[i] = (int16_t) (12000.0f * env * sinf(2.0f * M_PI * freq * i / rate));
+                }
+                const uint8_t *data = reinterpret_cast<const uint8_t *>(buf.data());
+                size_t len = buf.size() * sizeof(int16_t), off = 0;
+                // the i2s buffer holds 500 ms, so this normally completes in one go
+                for (int tries = 0; off < len && tries < 20; tries++)
+                  off += id(spk_tap).play(data + off, len - off, pdMS_TO_TICKS(25));
+            - delay: 500ms
+      - lambda: id(spk_tap).finish();
