@@ -116,9 +116,9 @@ Here’s how you might drive a servo or motor to move in sync with the audio:
 
 ---
 
-## 🐟 Full config: ESP32-S3 Super Mini + L9110S (Home Assistant voice assistant)
+## 🐟 Full config: ESP32-S3 Super Mini + DRV8833 (Home Assistant voice assistant)
 
-[`billy_ai_esp32_s3_l9110s.yaml`](./billy_ai_esp32_s3_l9110s.yaml) is a complete,
+[`billy_ai_esp32_s3_l9110s.yaml`](./billy_ai_esp32_s3_l9110s.yaml) (works with a DRV8833 or an L9110S, same pins) is a complete,
 tunable configuration for an ESP32-S3 Super Mini (4 MB flash), tested on hardware
 with ESPHome 2026.10:
 
@@ -126,14 +126,14 @@ with ESPHome 2026.10:
   (e.g. local Wyoming faster-whisper / piper / openWakeWord with `hey_billy.tflite`).
 - All motor timings, powers, thresholds, volume and level gain are `number`/`select`
   entities (persisted), also available in the local web UI (`http://billy.local/`).
-- Action button (the original Billy button on GPIO1): short press = talk without
+- Action button (the original Billy button on GPIO7): short press = talk without
   wake word / cancel, double press = wake word off/on (LED dim red while off),
   long press = event only. All presses also show up as the event entity "Taste"
   in HA for your own automations.
 - Test buttons for sound (three beeps, the mouth should move along), listening once
   without wake word (same as a short press on the action button), mouth, head and tail.
-- Head holding power and a max hold time protect the motor and the L9110S
-  (no thermal shutdown) when the head stalls against its end stop.
+- Head holding power and a max hold time protect the motor and the driver
+  when the head stalls against its end stop.
 - Copy `secrets.yaml.example` to `secrets.yaml` and fill it in.
 
 ### Wiring
@@ -159,20 +159,21 @@ shows a crossing-free placement of ESP32, amp and mic. The other diagrams in
 | | DIN | GPIO13 |
 | | SD, GAIN | not connected (mono mix, 9 dB) |
 | | OUT+ / OUT- | Billy speaker |
-| L9110S (motors) | VCC / GND | 5V motor supply, GND common with ESP32 |
-| | A-IA | GPIO4 (mouth) |
-| | A-IB | GPIO5 (mouth) |
-| | B-IA | GPIO6 (body) |
-| | B-IB | GPIO7 (body) |
-| | A-OA / A-OB | mouth motor |
-| | B-OA / B-OB | body motor: forward = head, reverse = tail |
-| Button (original Billy) | one side | GPIO1 (internal pull-up) |
+| DRV8833 (motors) | VCC / GND | 5V motor supply, GND also to ESP32 GND (not to GPIO3/4, which they face) |
+| | IN1 | GPIO6 (mouth) |
+| | IN2 | GPIO5 (mouth) |
+| | IN3 | GPIO2 (body) |
+| | IN4 | GPIO1 (body) |
+| | sleep pin (nSLEEP/SLP/EEP), if present and not pulled up | 3V3 |
+| | OUT1 / OUT2 | mouth motor |
+| | OUT3 / OUT4 | body motor: forward = head, reverse = tail |
+| Button (original Billy) | one side | GPIO7 (internal pull-up) |
 | | other side | GND |
 | Status LED | onboard RGB | GPIO48 |
 
 If the mouth opens instead of closing (or head and tail are swapped), swap the two
-motor wires on the L9110S output. A separate supply for the motors plus a
-100 µF electrolytic and a 100 nF ceramic capacitor at the L9110S VCC reduces noise
+motor wires on the driver output. A separate supply for the motors plus a
+100 µF electrolytic and a 100 nF ceramic capacitor at the driver VCC reduces noise
 in the speaker.
 
 ---

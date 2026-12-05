@@ -1,20 +1,22 @@
-# Billy Bass AI – ESP32-S3 Super Mini (4 MB flash) + INMP441 + MAX98357A + L9110S
+# Billy Bass AI – ESP32-S3 Super Mini (4 MB flash) + INMP441 + MAX98357A + DRV8833
 #
 # Shows up in Home Assistant as a regular ESPHome voice assistant (Assist
 # satellite). STT/TTS/wake word are handled by the HA pipeline you pick on the
 # device page (e.g. local Wyoming faster-whisper / piper / openWakeWord).
 #
-# Motor wiring (L9110S, 2 channels):
-#   GPIO4  -> A-IA   \  mouth motor (A-OA/A-OB)
-#   GPIO5  -> A-IB   /
-#   GPIO6  -> B-IA   \  body motor (B-OA/B-OB): one direction = head, other = tail
-#   GPIO7  -> B-IB   /
-#   (The Super Mini does not break out GPIO16/17 used in the original
-#   DevKitC-1 configs; on a DevKitC-1 you can set body_pin_a/b back to them.)
-#   VCC/GND: separate 5 V motor supply recommended, GND common with the ESP32.
-#   If head and tail are swapped, swap B-OA/B-OB (or the body pin substitutions).
+# Motor wiring (DRV8833 module, input header IN4 IN3 GND VCC IN2 IN1 placed
+# directly opposite GPIO1..GPIO6 of the Super Mini's left header):
+#   GPIO6  -> IN1   \  mouth motor (OUT1/OUT2)
+#   GPIO5  -> IN2   /
+#   GPIO2  -> IN3   \  body motor (OUT3/OUT4): one direction = head, other = tail
+#   GPIO1  -> IN4   /
+#   Driver GND/VCC sit opposite GPIO3/GPIO4: do NOT connect them to those pins.
+#   VCC: 5 V motor supply; GND: motor supply GND and ESP32 GND.
+#   If the module has a sleep pin (nSLEEP/SLP/EEP/STBY) that is not pulled up
+#   on the board, tie it to 3V3. An L9110S works the same (A-IA/A-IB, B-IA/B-IB).
+#   If head and tail are swapped, swap OUT3/OUT4 (or the body pin substitutions).
 #
-# Action button (original Billy button): GPIO1 -> button -> GND (internal pull-up)
+# Action button (original Billy button): GPIO7 -> button -> GND (internal pull-up)
 #   short press  = talk without wake word / cancel a running conversation
 #   double press = wake word off/on ("mute", LED dim red while off)
 #   long press   = only an event in HA (event entity "Taste") for your automations
@@ -34,12 +36,12 @@ substitutions:
   amp_lrc_pin: GPIO11
   amp_bclk_pin: GPIO12
   amp_din_pin: GPIO13
-  # L9110S
-  mouth_pin_a: GPIO4
-  mouth_pin_b: GPIO5
-  body_pin_a: GPIO6
-  body_pin_b: GPIO7
-  button_pin: GPIO1
+  # DRV8833 (IN1..IN4), header opposite GPIO1..GPIO6
+  mouth_pin_a: GPIO6 # IN1
+  mouth_pin_b: GPIO5 # IN2
+  body_pin_a: GPIO2 # IN3
+  body_pin_b: GPIO1 # IN4
+  button_pin: GPIO7
   # Onboard RGB LED: GPIO48 on the Super Mini (and DevKitC-1 v1.0), GPIO38 on DevKitC-1 v1.1
   status_led_pin: GPIO48
   motor_pwm_frequency: 20000 Hz
@@ -487,8 +489,8 @@ number:
     web_server:
       sorting_group_id: grp_body
 
-  # Holding the head means the motor stalls against its end stop. The L9110S
-  # has no thermal shutdown, so keep this as low as still holds the head.
+  # Holding the head means the motor stalls against its end stop. Keep this as
+  # low as still holds the head (the DRV8833 has thermal shutdown, an L9110S not).
   - platform: template
     name: "Kopf Haltekraft"
     id: cfg_head_hold_power
@@ -711,7 +713,7 @@ light:
     restore_mode: ALWAYS_OFF
     entity_category: config
 
-# ---------- Motor outputs (L9110S) ----------
+# ---------- Motor outputs (DRV8833) ----------
 output:
   - platform: ledc
     id: mouth_a
