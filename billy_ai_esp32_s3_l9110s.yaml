@@ -229,13 +229,23 @@ voice_assistant:
         then:
           - script.execute: head_up
 
+  # Thinking: speech recognized, waiting for the answer -> orange
   on_stt_end:
-    - script.execute: led_idle
+    - light.turn_on:
+        id: status_led
+        red: 100%
+        green: 45%
+        blue: 0%
+        brightness: 60%
     - if:
         condition:
           lambda: "return id(cfg_body_mode).active_index().value_or(0) == 1;  // Kopf beim Zuhören"
         then:
           - script.execute: head_down
+
+  # Answer starts playing -> thinking is over
+  on_tts_start:
+    - script.execute: led_idle
 
   on_end:
     - lambda: "id(va_busy) = false;"
@@ -268,8 +278,10 @@ voice_assistant:
     - script.execute: head_down
     - delay: 1s
     - script.execute: led_idle
-    # Restart continuous listening after an error – but not when HA has no wake
-    # word engine in the pipeline (that would loop every second), and with a pause.
+    # No restart here: continuous mode restarts the pipeline by itself after an
+    # error (seen in the logs). Toggling the switch raced with that restart and
+    # left the assistant stopped. Only when HA has no wake word engine in the
+    # pipeline, stop instead of retrying.
     - if:
         condition:
           lambda: return code == "wake-provider-missing" || code == "wake-engine-missing";
@@ -278,13 +290,6 @@ voice_assistant:
               level: WARN
               format: "Pipeline has no wake word engine – select openWakeWord in the HA pipeline, then toggle 'Wake Word verwenden'"
           - switch.turn_off: use_wake_word
-    - delay: 4s
-    - if:
-        condition:
-          switch.is_on: use_wake_word
-        then:
-          - switch.turn_off: use_wake_word
-          - switch.turn_on: use_wake_word
 
 # ---------- Switches ----------
 switch:
