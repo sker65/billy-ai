@@ -119,12 +119,17 @@ Here’s how you might drive a servo or motor to move in sync with the audio:
 ## 🐟 Full config: ESP32-S3 Super Mini + DRV8833 (Home Assistant voice assistant)
 
 [`billy_ai_esp32_s3_l9110s.yaml`](./billy_ai_esp32_s3_l9110s.yaml) (works with a DRV8833 or an L9110S, same pins) is a complete,
-tunable configuration for an ESP32-S3 Super Mini (4 MB flash), tested on hardware
-with ESPHome 2026.10:
+tunable configuration for an ESP32-S3 Super Mini (4 MB flash, 2 MB PSRAM; the
+media player needs the PSRAM), tested on hardware with ESPHome 2026.10:
 
 - Appears in Home Assistant as a regular Assist satellite; pick any pipeline
   (e.g. local Wyoming faster-whisper / piper / openWakeWord with `hey_billy.tflite`).
-- All motor timings, powers, thresholds, volume and level gain are `number`/`select`
+- Media player built like the one in the Home Assistant Voice PE firmware: HA
+  announcements (`assist_satellite.announce`) and `start_conversation` work, and
+  Music Assistant finds Billy as a Sendspin player automatically. Music is ducked
+  while Billy listens, talks or plays an announcement, and the mouth moves to
+  everything that plays. Volume is the media player's volume.
+- All motor timings, powers, thresholds and level gain are `number`/`select`
   entities (persisted), also available in the local web UI (`http://billy.local/`).
 - Action button (the original Billy button on GPIO7): short press = talk without
   wake word / cancel, double press = wake word off/on (LED dim red while off),
