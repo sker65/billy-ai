@@ -2,6 +2,7 @@
 #include "esphome/components/speaker/speaker.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/core/component.h"
+#include <atomic>
 #include <cstdint>
 
 namespace esphome {
@@ -22,7 +23,7 @@ class TapSpeaker : public speaker::Speaker, public Component {
   // Fallback only: the rate announced via set_audio_stream_info() wins.
   void set_sample_rate(uint32_t sr) { fallback_sample_rate_ = sr == 0 ? 16000 : sr; }
 
-  void setup() override {}
+  void setup() override;
   void loop() override;
   float get_setup_priority() const override { return setup_priority::AFTER_CONNECTION; }
 
@@ -46,6 +47,7 @@ class TapSpeaker : public speaker::Speaker, public Component {
  protected:
   void analyze_(const uint8_t *data, size_t length);
   void sync_state_();
+  void sync_stream_info_();
 
   speaker::Speaker *sink_{nullptr};
   sensor::Sensor *level_sensor_{nullptr};
@@ -59,8 +61,10 @@ class TapSpeaker : public speaker::Speaker, public Component {
   uint32_t fallback_sample_rate_{16000};
   uint64_t frames_since_pub_{0};
 
-  // Silence detection: publish 0 once audio stops arriving
-  uint32_t last_audio_ms_{0};
+  // play() runs in the producer's task (e.g. the mixer), so the level is only
+  // handed over here and published from loop() on the main thread.
+  std::atomic<float> pending_level_{-1.0f};  // < 0: nothing new
+  std::atomic<uint32_t> last_audio_ms_{0};
   bool level_nonzero_{false};
 };
 

@@ -130,7 +130,8 @@ with ESPHome 2026.10:
   wake word / cancel, double press = wake word off/on (LED dim red while off),
   long press = event only. All presses also show up as the event entity "Taste"
   in HA for your own automations.
-- Test buttons for sound (three beeps, the mouth should move along), mouth, head and tail.
+- Test buttons for sound (three beeps, the mouth should move along), listening once
+  without wake word (same as a short press on the action button), mouth, head and tail.
 - Head holding power and a max hold time protect the motor and the L9110S
   (no thermal shutdown) when the head stalls against its end stop.
 - Copy `secrets.yaml.example` to `secrets.yaml` and fill it in.

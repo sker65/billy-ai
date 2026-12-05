@@ -256,6 +256,7 @@ voice_assistant:
 
   on_error:
     - lambda: |-
+        ESP_LOGW("billy", "Assist error: %s - %s", code.c_str(), message.c_str());
         id(va_busy) = false;
         id(manual_run) = false;
     - light.turn_on:
@@ -267,7 +268,17 @@ voice_assistant:
     - script.execute: head_down
     - delay: 1s
     - script.execute: led_idle
-    # restart continuous listening after an error
+    # Restart continuous listening after an error – but not when HA has no wake
+    # word engine in the pipeline (that would loop every second), and with a pause.
+    - if:
+        condition:
+          lambda: return code == "wake-provider-missing" || code == "wake-engine-missing";
+        then:
+          - logger.log:
+              level: WARN
+              format: "Pipeline has no wake word engine – select openWakeWord in the HA pipeline, then toggle 'Wake Word verwenden'"
+          - switch.turn_off: use_wake_word
+    - delay: 4s
     - if:
         condition:
           switch.is_on: use_wake_word
@@ -568,6 +579,16 @@ button:
     on_press:
       - script.execute: sound_test
 
+  # Same as a short press on the action button: listen once without wake word.
+  - platform: template
+    name: "Test: Zuhören"
+    icon: mdi:microphone
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: grp_test
+    on_press:
+      - script.execute: button_talk
+
   - platform: template
     name: "Test: Maul auf und zu"
     icon: mdi:fish
@@ -862,6 +883,12 @@ script:
       - lambda: |-
           id(spk_tap).set_audio_stream_info(audio::AudioStreamInfo(16, 1, 16000));
           id(spk_tap).start();
+      # The i2s speaker only switches to RUNNING in its own loop(); writes before
+      # that are dropped, so wait for it.
+      - wait_until:
+          condition:
+            lambda: return id(spk_hw).is_running();
+          timeout: 2s
       - repeat:
           count: 3
           then:

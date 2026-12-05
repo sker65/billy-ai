@@ -16,6 +16,16 @@ static inline float exp_tc(float ms, float tc_ms) {
   return std::exp(-ms / tc_ms);
 }
 
+void TapSpeaker::setup() {
+  if (sink_ == nullptr) return;
+  // Producers such as the mixer track how much audio is still in flight via the
+  // audio output callback; without forwarding it they think the pipeline is full
+  // and stall.
+  sink_->add_audio_output_callback([this](uint32_t new_frames, int64_t write_timestamp) {
+    this->audio_output_callback_.call(new_frames, write_timestamp);
+  });
+}
+
 void TapSpeaker::start() {
   if (sink_ == nullptr) return;
   // Producers announce the stream format on the speaker they write to (us);
@@ -63,9 +73,14 @@ void TapSpeaker::loop() {
   // tap (voice_assistant does) see the truth.
   this->sync_state_();
 
-  if (level_nonzero_ && (millis() - last_audio_ms_ > SILENCE_TIMEOUT_MS)) {
-    env_ = 0.0f;
-    frames_since_pub_ = 0;
+  const float level = this->pending_level_.exchange(-1.0f);
+  if (level >= 0.0f && level_sensor_ != nullptr) {
+    level_sensor_->publish_state(level);
+    level_nonzero_ = true;
+  }
+
+  // Envelope state belongs to the producer task; only the published value is reset here.
+  if (level_nonzero_ && (millis() - last_audio_ms_.load() > SILENCE_TIMEOUT_MS)) {
     level_nonzero_ = false;
     if (level_sensor_) level_sensor_->publish_state(0.0f);
   }
@@ -91,13 +106,19 @@ void TapSpeaker::analyze_(const uint8_t *data, size_t length) {
 
   const float rms = std::sqrt(sumsq / double(n_s16));  // 0..1
 
+  // A new stream after a pause starts from silence.
+  const uint32_t now = millis();
+  if (now - last_audio_ms_.load() > SILENCE_TIMEOUT_MS) {
+    env_ = 0.0f;
+    frames_since_pub_ = 0;
+  }
+  last_audio_ms_.store(now);
+
   // Attack/release smoothing
   const float att = exp_tc(block_ms, float(attack_ms_));
   const float rel = exp_tc(block_ms, float(release_ms_));
   if (rms > env_) env_ = rms + (env_ - rms) * att;
   else            env_ = rms + (env_ - rms) * rel;
-
-  last_audio_ms_ = millis();
 
   // Publish every publish_interval_ms_ (via frame counting)
   frames_since_pub_ += frames;
@@ -105,13 +126,23 @@ void TapSpeaker::analyze_(const uint8_t *data, size_t length) {
 
   if (level_sensor_ && publish_every_frames > 0 && frames_since_pub_ >= publish_every_frames) {
     const float level = std::clamp(env_ * gain_, 0.0f, 1.0f);
-    level_sensor_->publish_state(level * 100.0f);  // percent
-    level_nonzero_ = true;
+    this->pending_level_.store(level * 100.0f);  // percent, published in loop()
     frames_since_pub_ = 0;
   }
 }
 
+void TapSpeaker::sync_stream_info_() {
+  // Producers like the mixer only call set_audio_stream_info() on us and then
+  // play() without start(); the sink auto-starts on play() with whatever format
+  // it has. So hand our format over while the sink is not running yet.
+  if (sink_ != nullptr && sink_->is_stopped() &&
+      sink_->get_audio_stream_info() != this->audio_stream_info_) {
+    sink_->set_audio_stream_info(this->audio_stream_info_);
+  }
+}
+
 size_t TapSpeaker::play(const uint8_t *data, size_t length) {
+  this->sync_stream_info_();
   // Only analyze what the sink actually accepted, so retried chunks are not counted twice.
   const size_t written = sink_ ? sink_->play(data, length) : length;
   this->analyze_(data, written);
@@ -120,6 +151,7 @@ size_t TapSpeaker::play(const uint8_t *data, size_t length) {
 
 #ifdef USE_ESP32
 size_t TapSpeaker::play(const uint8_t *data, size_t length, TickType_t ticks_to_wait) {
+  this->sync_stream_info_();
   const size_t written = sink_ ? sink_->play(data, length, ticks_to_wait) : length;
   this->analyze_(data, written);
   return written;
