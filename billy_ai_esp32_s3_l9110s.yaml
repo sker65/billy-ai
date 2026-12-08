@@ -69,7 +69,7 @@ esphome:
     priority: -100
     then:
       - lambda: |-
-          id(spk_tap).set_gain(id(cfg_level_gain).state);
+          id(spk_tap).set_gain(id(cfg_level_gain_music).state);
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -211,9 +211,10 @@ speaker:
           - lambda: |-
               if (!id(motors_enabled).state) return;
 
-              static float ema = 0.0f;
-              const float alpha = 0.25f;
-              ema = (1.0f - alpha) * ema + alpha * x;
+              // No extra smoothing on top of the tap's attack/release: an EMA
+              // here (reference: alpha 0.25) hid the syllable dips, so the
+              // mouth stayed open for whole sentences.
+              const float ema = x;
 
               const float OPEN_TH  = id(cfg_mouth_threshold).state;
               const float CLOSE_TH = OPEN_TH * 0.8f;   // a little hysteresis
@@ -222,6 +223,18 @@ speaker:
               const uint32_t FAILSAFE_MS = 900;        // auto-close
 
               uint32_t now = millis();
+              // gain for the next measurement: speech while announcing, else music
+              const bool speech = id(external_media_player).state == media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+              id(spk_tap).set_gain(speech ? id(cfg_level_gain).state : id(cfg_level_gain_music).state);
+              // Music: now and then a tail flap on a loud accent (random gap).
+              // 1.15 x threshold = roughly the loudest 10 % of music at gain 2.
+              if (!speech && !id(va_busy) && id(cfg_music_tail_gap_s).state > 0 &&
+                  id(external_media_player).state == media_player::MEDIA_PLAYER_STATE_PLAYING &&
+                  x > OPEN_TH * 1.15f && (now - id(music_tail_last_ms) > id(music_tail_gap_ms))) {
+                id(tail_flap).execute();
+                id(music_tail_last_ms) = now;
+                id(music_tail_gap_ms) = (uint32_t) (id(cfg_music_tail_gap_s).state * 1000.0f * (0.5f + random_float()));
+              }
               if (!id(mouth_is_open)) {
                 if (ema > OPEN_TH && (now - id(mouth_last_ms) > MIN_GAP_MS)) {
                   id(mouth_open_pulse).execute();
@@ -294,20 +307,31 @@ media_player:
           decibel_reduction: 20
           duration: 0.0s
     on_state:
-      if:
-        condition:
-          # The reference checks voice_assistant.is_running here. Billy uses the
-          # wake word engine in HA, so the assistant streams the microphone all the
-          # time and is never idle; va_busy marks a real conversation instead.
-          and:
-            - lambda: "return !id(va_busy);"
-            - not:
-                media_player.is_announcing: external_media_player
-        then:
-          - mixer_speaker.apply_ducking:
-              id: media_mixing_input
-              decibel_reduction: 0
-              duration: 1.0s
+      - lambda: |-
+          using namespace media_player;
+          const int cur = (int) id(external_media_player).state;
+          const int prev = id(mp_prev_state);
+          if (cur == prev) return;  // e.g. volume change
+          id(mp_prev_state) = cur;
+          if (prev == MEDIA_PLAYER_STATE_ANNOUNCING) id(answer_end_tail).execute();
+          if (cur == MEDIA_PLAYER_STATE_PLAYING && prev != MEDIA_PLAYER_STATE_ANNOUNCING)
+            id(music_moves).execute();
+          if (cur != MEDIA_PLAYER_STATE_PLAYING && cur != MEDIA_PLAYER_STATE_ANNOUNCING)
+            id(music_moves).stop();
+      - if:
+          condition:
+            # The reference checks voice_assistant.is_running here. Billy uses the
+            # wake word engine in HA, so the assistant streams the microphone all the
+            # time and is never idle; va_busy marks a real conversation instead.
+            and:
+              - lambda: "return !id(va_busy);"
+              - not:
+                  media_player.is_announcing: external_media_player
+          then:
+            - mixer_speaker.apply_ducking:
+                id: media_mixing_input
+                decibel_reduction: 0
+                duration: 1.0s
 
 # ---------- Voice Assistant ----------
 voice_assistant:
@@ -389,6 +413,17 @@ voice_assistant:
         ESP_LOGW("billy", "Assist error: %s - %s", code.c_str(), message.c_str());
         id(va_busy) = false;
         id(manual_run) = false;
+    # After an answer ending in a question HA asks for a follow-up without wake
+    # word (continue_conversation). ESPHome keeps that flag after an error, so
+    # every "no text" restarted STT directly - during music it eventually
+    # transcribed the song and answered into it. voice_assistant.stop clears
+    # the flag; resume_wake_word then goes back to wake word listening.
+    - if:
+        condition:
+          lambda: return code == "stt-no-text-recognized";
+        then:
+          - voice_assistant.stop:
+          - script.execute: resume_wake_word
     - script.execute: unduck_media
     - light.turn_on:
         id: status_led
@@ -469,8 +504,12 @@ switch:
 # ---------- Numbers (tuning, persisted in flash) ----------
 number:
   # --- Mouth ---
+  # Two gains: speech (TTS answers, announcements) has pauses between syllables,
+  # music is dense and saturated the level at gain 6. Measured: speech 6 and
+  # music 2 give a similar mouth rhythm with threshold 35. The level lambda
+  # picks the gain from the media player state.
   - platform: template
-    name: "Maul Pegelverstärkung"
+    name: "Maul Pegelverstärkung Sprache"
     id: cfg_level_gain
     icon: mdi:waveform
     optimistic: true
@@ -483,8 +522,21 @@ number:
     entity_category: config
     web_server:
       sorting_group_id: grp_mouth
-    on_value:
-      - lambda: id(spk_tap).set_gain(x);
+
+  - platform: template
+    name: "Maul Pegelverstärkung Musik"
+    id: cfg_level_gain_music
+    icon: mdi:music
+    optimistic: true
+    restore_value: true
+    initial_value: 2
+    min_value: 1
+    max_value: 30
+    step: 0.5
+    mode: box
+    entity_category: config
+    web_server:
+      sorting_group_id: grp_mouth
 
   - platform: template
     name: "Maul Schwelle"
@@ -492,7 +544,7 @@ number:
     icon: mdi:arrow-collapse-up
     optimistic: true
     restore_value: true
-    initial_value: 6
+    initial_value: 35 # from logged TTS levels: closes in syllable dips
     min_value: 1
     max_value: 60
     step: 1
@@ -525,21 +577,6 @@ number:
     initial_value: 110
     min_value: 20
     max_value: 500
-    step: 10
-    unit_of_measurement: ms
-    mode: box
-    entity_category: config
-    web_server:
-      sorting_group_id: grp_mouth
-
-  - platform: template
-    name: "Maul Dauer nachdrücken"
-    id: cfg_mouth_keep_ms
-    optimistic: true
-    restore_value: true
-    initial_value: 60
-    min_value: 0
-    max_value: 300
     step: 10
     unit_of_measurement: ms
     mode: box
@@ -666,6 +703,54 @@ number:
     max_value: 1000
     step: 50
     unit_of_measurement: ms
+    mode: box
+    entity_category: config
+    web_server:
+      sorting_group_id: grp_body
+
+  - platform: template
+    name: "Schwanz nach Antwort"
+    id: cfg_answer_tail_pct
+    icon: mdi:dice-multiple
+    optimistic: true
+    restore_value: true
+    initial_value: 50
+    min_value: 0
+    max_value: 100
+    step: 10
+    unit_of_measurement: "%"
+    mode: box
+    entity_category: config
+    web_server:
+      sorting_group_id: grp_body
+
+  - platform: template
+    name: "Schwanz bei Musik Abstand"
+    id: cfg_music_tail_gap_s
+    icon: mdi:music
+    optimistic: true
+    restore_value: true
+    initial_value: 8
+    min_value: 0
+    max_value: 60
+    step: 1
+    unit_of_measurement: s
+    mode: box
+    entity_category: config
+    web_server:
+      sorting_group_id: grp_body
+
+  - platform: template
+    name: "Kopf bei Musik Abstand"
+    id: cfg_music_head_interval_s
+    icon: mdi:music
+    optimistic: true
+    restore_value: true
+    initial_value: 30
+    min_value: 0
+    max_value: 600
+    step: 5
+    unit_of_measurement: s
     mode: box
     entity_category: config
     web_server:
@@ -964,6 +1049,18 @@ globals:
     type: uint32_t
     restore_value: no
     initial_value: "0"
+  - id: mp_prev_state
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: music_tail_last_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: music_tail_gap_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "4000"
 
 # ---------- Motor scripts ----------
 script:
@@ -1005,13 +1102,17 @@ script:
           power: !lambda "return (int) id(cfg_mouth_open_power).state;"
           duration_ms: !lambda "return (int) id(cfg_mouth_open_ms).state;"
 
+  # Re-triggered every ~160-240 ms while loud (refresh 140 ms on an 80 ms level
+  # interval). 300 ms outlasts that, so the motor stays on without gaps; the
+  # spring would otherwise pull the mouth shut between nudges (flutter). If the
+  # level updates stop, the pulse simply ends and the failsafe closes.
   - id: mouth_keep_pulse
     then:
       - script.execute:
           id: mouth_drive
           forward: true
           power: !lambda "return (int) id(cfg_mouth_open_power).state;"
-          duration_ms: !lambda "return (int) id(cfg_mouth_keep_ms).state;"
+          duration_ms: 300
 
   - id: mouth_close_pulse
     then:
@@ -1054,6 +1155,53 @@ script:
           then:
             - script.stop: head_up
             - lambda: "id(body_motor).turn_off().perform();"
+
+  # End of an answer or announcement: sometimes (random) flap the tail twice.
+  - id: answer_end_tail
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(cfg_body_mode).active_index().value_or(0) != 0 &&
+                     random_float() * 100.0f < id(cfg_answer_tail_pct).state;
+          then:
+            - delay: 300ms
+            - script.execute: tail_flap
+            - script.wait: tail_flap
+            - delay: 150ms
+            - script.execute: tail_flap
+
+  # Music: head comes forward at the start, then again every
+  # "Kopf bei Musik Abstand" seconds (0 = only at the start). Started/stopped
+  # from the media player's on_state.
+  - id: music_moves
+    mode: restart
+    then:
+      - delay: 500ms
+      - script.execute: music_head_nod
+      - while:
+          condition:
+            lambda: return id(cfg_music_head_interval_s).state > 0;
+          then:
+            - delay: !lambda "return (uint32_t) (id(cfg_music_head_interval_s).state * 1000.0f);"
+            - script.execute: music_head_nod
+
+  - id: music_head_nod
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return !id(va_busy) && id(cfg_body_mode).active_index().value_or(0) != 0;
+          then:
+            - script.execute: head_up
+            - delay: 3s
+            # a conversation may have started meanwhile and owns the head now
+            - if:
+                condition:
+                  lambda: return !id(va_busy);
+                then:
+                  - script.execute: head_down
 
   # Tail uses the body motor in reverse; skipped while the head is held.
   - id: tail_flap

@@ -129,8 +129,16 @@ media player needs the PSRAM), tested on hardware with ESPHome 2026.10:
   Music Assistant finds Billy as a Sendspin player automatically. Music is ducked
   while Billy listens, talks or plays an announcement, and the mouth moves to
   everything that plays. Volume is the media player's volume.
-- All motor timings, powers, thresholds and level gain are `number`/`select`
+- All motor timings, powers, thresholds and level gains are `number`/`select`
   entities (persisted), also available in the local web UI (`http://billy.local/`).
+- The mouth follows the audio level with separate gains for speech (answers,
+  announcements) and music; it stays open while the level is above the threshold.
+- Body moves: after an answer the tail sometimes flaps (chance adjustable); when
+  music starts the head comes forward, again every 30 s (adjustable), and now and
+  then the tail flaps on a loud beat.
+- After an answer ending in a question Billy listens once more without wake word;
+  if nothing is recognized it goes back to wake word listening.
+- Diagnostic microphone level sensors (peak/RMS) help to spot a noisy microphone.
 - Action button (the original Billy button on GPIO7): short press = talk without
   wake word / cancel, double press = wake word off/on (LED dim red while off),
   long press = event only. All presses also show up as the event entity "Taste"
