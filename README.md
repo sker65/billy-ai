@@ -116,9 +116,9 @@ Here’s how you might drive a servo or motor to move in sync with the audio:
 
 ---
 
-## 🐟 Full config: ESP32-S3 Super Mini + DRV8833 (Home Assistant voice assistant)
+## 🐟 Full config: ESP32-S3 Super Mini + TB6612FNG (Home Assistant voice assistant)
 
-[`billy_ai_esp32_s3_l9110s.yaml`](./billy_ai_esp32_s3_l9110s.yaml) (works with a DRV8833 or an L9110S, same pins) is a complete,
+[`billy_ai_esp32_s3_l9110s.yaml`](./billy_ai_esp32_s3_l9110s.yaml) (motor driver: TB6612FNG) is a complete,
 tunable configuration for an ESP32-S3 Super Mini (4 MB flash, 2 MB PSRAM; the
 media player needs the PSRAM), tested on hardware with ESPHome 2026.10:
 
@@ -137,6 +137,8 @@ media player needs the PSRAM), tested on hardware with ESPHome 2026.10:
   in HA for your own automations.
 - Test buttons for sound (three beeps, the mouth should move along), listening once
   without wake word (same as a short press on the action button), mouth, head and tail.
+- Manual motor sliders (-100..100 %, back to 0 after 5 s) to check each motor
+  in both directions.
 - Head holding power and a max hold time protect the motor and the driver
   when the head stalls against its end stop.
 - Copy `secrets.yaml.example` to `secrets.yaml` and fill it in.
@@ -164,21 +166,26 @@ shows a crossing-free placement of ESP32, amp and mic. The other diagrams in
 | | DIN | GPIO13 |
 | | SD, GAIN | not connected (mono mix, 9 dB) |
 | | OUT+ / OUT- | Billy speaker |
-| DRV8833 (motors) | VCC / GND | 5V motor supply, GND also to ESP32 GND (not to GPIO3/4, which they face) |
-| | IN1 | GPIO6 (mouth) |
-| | IN2 | GPIO5 (mouth) |
-| | IN3 | GPIO2 (body) |
-| | IN4 | GPIO1 (body) |
-| | sleep pin (nSLEEP/SLP/EEP), if present and not pulled up | 3V3 |
-| | OUT1 / OUT2 | mouth motor |
-| | OUT3 / OUT4 | body motor: forward = head, reverse = tail |
+| TB6612FNG (motors) | PWMA | GPIO43 / TX (held high) |
+| | AIN2 | GPIO44 / RX (mouth) |
+| | AIN1 | GPIO1 (mouth) |
+| | STBY | GPIO2 (high once the firmware runs) |
+| | BIN1 | GPIO3 (body) |
+| | BIN2 | GPIO4 (body) |
+| | PWMB | GPIO5 (held high) |
+| | GND (input side) | not to GPIO6, which it faces; GND by wire to ESP32 GND |
+| | VM | 5V motor supply |
+| | VCC | 3V3 (logic supply) |
+| | GND | motor supply GND and ESP32 GND |
+| | AO1 / AO2 | mouth motor |
+| | BO1 / BO2 | body motor: forward = head, reverse = tail |
 | Button (original Billy) | one side | GPIO7 (internal pull-up) |
 | | other side | GND |
 | Status LED | onboard RGB | GPIO48 |
 
 If the mouth opens instead of closing (or head and tail are swapped), swap the two
 motor wires on the driver output. A separate supply for the motors plus a
-100 µF electrolytic and a 100 nF ceramic capacitor at the driver VCC reduces noise
+100 µF electrolytic and a 100 nF ceramic capacitor at the driver VM reduces noise
 in the speaker.
 
 ---
