@@ -97,6 +97,9 @@ wifi:
   # With the default 20 dB this board stopped connecting once built in (APs
   # visible, but 'Auth Expired' on every attempt); 10 dB connects reliably.
   output_power: 10dB
+  # Billy is stationary. A roam to a stronger AP once took ~1 min on this
+  # board and the voice assistant did not resume afterwards.
+  post_connect_roaming: false
   ap:
     ssid: "Billy Fallback"
     password: !secret billy_ap_password
@@ -198,7 +201,7 @@ speaker:
     gain: 6.0 # overridden at boot by "Maul Pegelverstärkung"
     attack_ms: 8
     release_ms: 120
-    publish_interval: 40ms
+    publish_interval: 80ms # as in the reference; 40ms made the mouth chatter
     level:
       id: audio_level
       name: "Audio Level"
@@ -872,6 +875,22 @@ sensor:
   - platform: uptime
     name: "Laufzeit"
     entity_category: diagnostic
+  # Microphone level for diagnosing wake word / STT problems. passive: only
+  # measures while the voice assistant already runs the mic, never starts it.
+  - platform: sound_level
+    microphone: mic
+    passive: true
+    measurement_duration: 1000ms
+    peak:
+      name: "Mikrofon Spitzenpegel"
+      entity_category: diagnostic
+      web_server:
+        sorting_group_id: grp_voice
+    rms:
+      name: "Mikrofon Pegel"
+      entity_category: diagnostic
+      web_server:
+        sorting_group_id: grp_voice
 
 light:
   - platform: esp32_rmt_led_strip
