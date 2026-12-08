@@ -129,10 +129,11 @@ media player needs the PSRAM), tested on hardware with ESPHome 2026.10:
   Music Assistant finds Billy as a Sendspin player automatically. Music is ducked
   while Billy listens, talks or plays an announcement, and the mouth moves to
   everything that plays. Volume is the media player's volume.
-- All motor timings, powers, thresholds and level gains are `number`/`select`
+- All motor timings, powers, thresholds and level target are `number`/`select`
   entities (persisted), also available in the local web UI (`http://billy.local/`).
-- The mouth follows the audio level with separate gains for speech (answers,
-  announcements) and music; it stays open while the level is above the threshold.
+- The mouth follows the audio level; an automatic adjustment scales quiet and
+  loud titles (and speech) to the same average ("Maul Zielpegel"), and the mouth
+  stays open while the adjusted level is above the threshold.
 - Body moves: after an answer the tail sometimes flaps (chance adjustable); when
   music starts the head comes forward, again every 30 s (adjustable), and now and
   then the tail flaps on a loud beat.
