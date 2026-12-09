@@ -121,6 +121,9 @@ Here’s how you might drive a servo or motor to move in sync with the audio:
 Demo: a voice turn with the "Hey Billy" wake word and a Billy character from
 [Mira Assist](https://mira-assist.com): [https://youtu.be/P1ErQ0gyCtU](https://youtu.be/P1ErQ0gyCtU)
 
+Demo: Billy sings "Don't Worry, Be Happy", streamed from Music Assistant as a
+Sendspin player: [https://youtu.be/iYI7jjgefbA](https://youtu.be/iYI7jjgefbA)
+
 [`billy_ai_esp32_s3_l9110s.yaml`](./billy_ai_esp32_s3_l9110s.yaml) (motor driver: TB6612FNG) is a complete,
 tunable configuration for an ESP32-S3 Super Mini (4 MB flash, 2 MB PSRAM; the
 media player needs the PSRAM), tested on hardware with ESPHome 2026.10:
